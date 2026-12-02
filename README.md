@@ -1,4 +1,4 @@
-# Secure Folder Quick Switch (`nocom.rian.sfquickswitch`)
+# Secure Folder Quick Switch
 
 LSPosed module (libxposed API 102) that restores Samsung's **Quick switch to Secure Folder** feature: double-pressing the power/side button toggles between the User 0 and Secure Folder (User 154) versions of the currently foregrounded app.
 
@@ -17,12 +17,12 @@ LSPosed module (libxposed API 102) that restores Samsung's **Quick switch to Sec
    - Hooks `QuickSwitchActivity.startLauncherActivity()` to read `sf_quick_switch_top`, toggle `targetUserId` between `0` and `154`, and launch the counterpart app via `Context.startActivityAsUser` (or show `"This app has no counterpart app in other user"` if not installed in the target user).
 
 ## Compatibility
-- **Android / One UI**: Android 12+ (One UI 4+ through One UI 8 / Android 16) on Samsung Galaxy devices.
+- **Android / One UI**: Theoretically Android 12+ (One UI 4+ through One UI 8 / Android 16) on Samsung Galaxy devices.
 - **Framework**: LSPosed (`libxposed` API 100–102).
 - **Dynamic Detection**: Automatically detects the Secure Folder user ID (`150`–`159`) and dynamically matches `SideKeyDoublePress.launch` across One UI versions.
 
 ## Verified Environment
-- **Device**: Samsung Galaxy (One UI, Secure Folder user `154`)
+- **Device**: Samsung Galaxy A35 (Android 14 / One UI 6, Secure Folder user `154`)
 - **Framework**: LSPosed (libxposed API `102.0.0`)
 
 ## Build
