@@ -16,6 +16,11 @@ LSPosed module (libxposed API 102) that restores Samsung's **Quick switch to Sec
    - Hooks `QuickPreferenceData.isVisible()` to return `true`.
    - Hooks `QuickSwitchActivity.startLauncherActivity()` to read `sf_quick_switch_top`, toggle `targetUserId` between `0` and `154`, and launch the counterpart app via `Context.startActivityAsUser` (or show `"This app has no counterpart app in other user"` if not installed in the target user).
 
+## Compatibility
+- **Android / One UI**: Android 12+ (One UI 4+ through One UI 8 / Android 16) on Samsung Galaxy devices.
+- **Framework**: LSPosed (`libxposed` API 100–102).
+- **Dynamic Detection**: Automatically detects the Secure Folder user ID (`150`–`159`) and dynamically matches `SideKeyDoublePress.launch` across One UI versions.
+
 ## Verified Environment
 - **Device**: Samsung Galaxy (One UI, Secure Folder user `154`)
 - **Framework**: LSPosed (libxposed API `102.0.0`)

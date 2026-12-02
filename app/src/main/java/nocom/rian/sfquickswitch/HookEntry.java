@@ -23,7 +23,6 @@ public class HookEntry extends XposedModule {
     private static final String SETTINGS_PKG = "com.android.settings";
     private static final String QUICKSWITCH_ACTIVITY = "com.samsung.knox.securefolder.quickswitch.QuickSwitchActivity";
     private static final String TOP_APP_SETTING = "sf_quick_switch_top";
-    private static final int SECURE_FOLDER_USER_ID = 154;
 
     @Override
     public void onSystemServerStarting(XposedModuleInterface.SystemServerStartingParam param) {
@@ -94,15 +93,25 @@ public class HookEntry extends XposedModule {
 
         try {
             Class<?> skCls = cl.loadClass("com.android.server.policy.SideKeyDoublePress");
-            Class<?> pwmExtCls = cl.loadClass("com.android.server.policy.PhoneWindowManagerExt");
-            Method launch = skCls.getDeclaredMethod("launch", pwmExtCls, KeyEvent.class, boolean.class);
-            hook(launch).intercept(chain -> {
-                try {
-                    Object pwmExt = chain.getArgs().get(0);
-                    if (pwmExt != null) {
-                        Field ctxField = pwmExt.getClass().getDeclaredField("mContext");
-                        ctxField.setAccessible(true);
-                        Context ctx = (Context) ctxField.get(pwmExt);
+            for (Method m : skCls.getDeclaredMethods()) {
+                if (!"launch".equals(m.getName())) continue;
+                hook(m).intercept(chain -> {
+                    try {
+                        Context ctx = null;
+                        for (Object arg : chain.getArgs()) {
+                            if (arg instanceof Context) {
+                                ctx = (Context) arg;
+                                break;
+                            }
+                            if (arg != null && ctx == null) {
+                                try {
+                                    Field ctxField = arg.getClass().getDeclaredField("mContext");
+                                    ctxField.setAccessible(true);
+                                    Object val = ctxField.get(arg);
+                                    if (val instanceof Context) ctx = (Context) val;
+                                } catch (Throwable ignored) {}
+                            }
+                        }
                         if (ctx != null && Settings.Global.getInt(ctx.getContentResolver(), "function_key_config_doublepress_type", -1) == 3) {
                             Intent i = new Intent();
                             i.setClassName(SECURE_FOLDER_PKG, QUICKSWITCH_ACTIVITY);
@@ -111,13 +120,13 @@ public class HookEntry extends XposedModule {
                             log(Log.INFO, TAG, "SideKeyDoublePress.launch -> QuickSwitchActivity (type=3)");
                             return null;
                         }
+                    } catch (Throwable t) {
+                        log(Log.ERROR, TAG, "SideKeyDoublePress.launch hook error", t);
                     }
-                } catch (Throwable t) {
-                    log(Log.ERROR, TAG, "SideKeyDoublePress.launch hook error", t);
-                }
-                return chain.proceed();
-            });
-            log(Log.INFO, TAG, "Hooked SideKeyDoublePress.launch(PhoneWindowManagerExt, KeyEvent, boolean)");
+                    return chain.proceed();
+                });
+            }
+            log(Log.INFO, TAG, "Hooked SideKeyDoublePress.launch");
         } catch (Throwable t) {
             log(Log.ERROR, TAG, "Failed to hook SideKeyDoublePress.launch", t);
         }
@@ -191,7 +200,8 @@ public class HookEntry extends XposedModule {
         String[] parts = top.split(":");
         String targetPkg = parts[0];
         int currentUserId = Integer.parseInt(parts[1]);
-        int targetUserId = (currentUserId == SECURE_FOLDER_USER_ID) ? 0 : SECURE_FOLDER_USER_ID;
+        int sfUserId = getSecureFolderUserId(activity);
+        int targetUserId = (currentUserId == sfUserId) ? 0 : sfUserId;
 
         UserHandle targetUser = getUserHandle(targetUserId);
         if (targetUser == null) return false;
@@ -223,6 +233,25 @@ public class HookEntry extends XposedModule {
             log(Log.ERROR, TAG, "Failed to start " + targetPkg + " in user " + targetUserId, t);
             return true;
         }
+    }
+
+    private int getSecureFolderUserId(Context context) {
+        try {
+            Object um = context.getSystemService(Context.USER_SERVICE);
+            if (um != null) {
+                @SuppressWarnings("unchecked")
+                List<Object> users = (List<Object>) um.getClass().getMethod("getUsers").invoke(um);
+                if (users != null) {
+                    for (Object u : users) {
+                        int id = u.getClass().getField("id").getInt(u);
+                        if (id >= 150 && id < 160) {
+                            return id;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 150;
     }
 
     private int getTaskUserId(ActivityManager.RunningTaskInfo task) {
