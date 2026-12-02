@@ -1,0 +1,2 @@
+-keep class nocom.rian.sfquickswitch.HookEntry { *; }
+-dontwarn io.github.libxposed.api.**
