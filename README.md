@@ -1,6 +1,6 @@
 # Secure Folder Quick Switch
 
-LSPosed module (libxposed API 102) that restores Samsung's **Quick switch to Secure Folder** feature: double-pressing the power/side button toggles between the User 0 and Secure Folder (User 154) versions of the currently foregrounded app.
+LSPosed module (libxposed API 102) that restores Samsung's **Quick switch to Secure Folder** feature: double-pressing the power/side button toggles between the User 0 and Secure Folder (User 150) versions of the currently foregrounded app.
 
 ## How It Works
 
