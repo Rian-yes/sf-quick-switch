@@ -22,12 +22,13 @@ LSPosed module (libxposed API 102) that restores Samsung's **Quick switch to Sec
    - Restores the native **Quick switch to Secure Folder** radio button (`function_key_config_doublepress_type = 3`) in **Settings → Advanced features → Side button → Double press**, keeping **Open app** (`type = 2`) free for other apps.
 
 2. **`system` / `system_server` (`hookSystemServer`)**
-   - Hooks `com.android.server.policy.SideKeyDoublePress.launch` (dynamically matching `launch` across One UI versions) to launch `com.samsung.knox.securefolder/.quickswitch.QuickSwitchActivity` when `function_key_config_doublepress_type == 3`.
-   - Hooks `com.android.server.wm.ActivityTaskManagerService.startActivityAsUser` to record the top non-Secure-Folder task (`package:userId`) into `Settings.Global` (`sf_quick_switch_top`) across all users.
+   - Hooks `com.android.server.policy.SideKeyDoublePress.launch` (dynamically matching `launch` across One UI / Android 12+ versions).
+   - When `function_key_config_doublepress_type == 3`, queries the live foreground task via `ActivityManager.getRunningTasks(1)` (package name + `userId`), dynamically detects the Secure Folder user ID (`150`–`159`), and launches the counterpart app directly via `Context.startActivityAsUser` without an intermediate activity.
+   - If no counterpart app is installed in the target user, shows `"This app has no counterpart app in other user"` via `Toast` on the main looper without interrupting the foreground app.
 
 3. **`com.samsung.knox.securefolder` (`hookSecureFolder`)**
    - Hooks `QuickPreferenceData.isVisible()` to return `true`.
-   - Hooks `QuickSwitchActivity.startLauncherActivity()` to read `sf_quick_switch_top`, dynamically detect the Secure Folder user ID (`150`–`159`), toggle between User 0 and Secure Folder, and launch the counterpart app via `Context.startActivityAsUser` (or show `"This app has no counterpart app in other user"` if not installed in the target user).
+   - Hooks `QuickSwitchActivity.startLauncherActivity()` as a fallback if invoked directly.
 
 ## Verified Environment
 - **Device**: Samsung Galaxy A35 (Android 14 / One UI 6, Secure Folder user `154`)

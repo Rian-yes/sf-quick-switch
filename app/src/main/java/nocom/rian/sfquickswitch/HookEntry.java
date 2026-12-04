@@ -169,12 +169,9 @@ public class HookEntry extends XposedModule {
                 ? context
                 : (Context) Context.class
                     .getMethod("createPackageContextAsUser", String.class, int.class, UserHandle.class)
-                    .invoke(context, SECURE_FOLDER_PKG, 0, targetUser);
+                    .invoke(context, "android", 0, targetUser);
             launchIntent = targetCtx.getPackageManager().getLaunchIntentForPackage(targetPkg);
         } catch (Throwable ignored) {}
-        if (launchIntent == null) {
-            launchIntent = context.getPackageManager().getLaunchIntentForPackage(targetPkg);
-        }
         if (launchIntent == null) {
             showToast(context, "This app has no counterpart app in other user");
             return true;
