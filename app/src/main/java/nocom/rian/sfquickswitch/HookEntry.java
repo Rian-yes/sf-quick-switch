@@ -113,11 +113,15 @@ public class HookEntry extends XposedModule {
                             }
                         }
                         if (ctx != null && Settings.Global.getInt(ctx.getContentResolver(), "function_key_config_doublepress_type", -1) == 3) {
+                            if (tryQuickSwitch(ctx)) {
+                                log(Log.INFO, TAG, "SideKeyDoublePress.launch -> direct quick switch (type=3)");
+                                return null;
+                            }
                             Intent i = new Intent();
                             i.setClassName(SECURE_FOLDER_PKG, QUICKSWITCH_ACTIVITY);
                             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             ctx.startActivity(i);
-                            log(Log.INFO, TAG, "SideKeyDoublePress.launch -> QuickSwitchActivity (type=3)");
+                            log(Log.INFO, TAG, "SideKeyDoublePress.launch -> QuickSwitchActivity fallback (type=3)");
                             return null;
                         }
                     } catch (Throwable t) {
@@ -191,8 +195,8 @@ public class HookEntry extends XposedModule {
         }
     }
 
-    private boolean tryQuickSwitch(Activity activity) throws Throwable {
-        String top = Settings.Global.getString(activity.getContentResolver(), TOP_APP_SETTING);
+    private boolean tryQuickSwitch(Context context) throws Throwable {
+        String top = Settings.Global.getString(context.getContentResolver(), TOP_APP_SETTING);
         if (top == null || !top.contains(":")) {
             return false;
         }
@@ -200,7 +204,7 @@ public class HookEntry extends XposedModule {
         String[] parts = top.split(":");
         String targetPkg = parts[0];
         int currentUserId = Integer.parseInt(parts[1]);
-        int sfUserId = getSecureFolderUserId(activity);
+        int sfUserId = getSecureFolderUserId(context);
         int targetUserId = (currentUserId == sfUserId) ? 0 : sfUserId;
 
         UserHandle targetUser = getUserHandle(targetUserId);
@@ -209,30 +213,36 @@ public class HookEntry extends XposedModule {
         Intent launchIntent = null;
         try {
             Context targetCtx = (targetUserId == 0)
-                ? activity
+                ? context
                 : (Context) Context.class
                     .getMethod("createPackageContextAsUser", String.class, int.class, UserHandle.class)
-                    .invoke(activity, SECURE_FOLDER_PKG, 0, targetUser);
+                    .invoke(context, SECURE_FOLDER_PKG, 0, targetUser);
             launchIntent = targetCtx.getPackageManager().getLaunchIntentForPackage(targetPkg);
         } catch (Throwable ignored) {}
         if (launchIntent == null) {
-            launchIntent = activity.getPackageManager().getLaunchIntentForPackage(targetPkg);
+            launchIntent = context.getPackageManager().getLaunchIntentForPackage(targetPkg);
         }
         if (launchIntent == null) {
-            Toast.makeText(activity, "This app has no counterpart app in other user", Toast.LENGTH_SHORT).show();
+            showToast(context, "This app has no counterpart app in other user");
             return true;
         }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
         try {
             Method startAsUser = Context.class.getMethod("startActivityAsUser", Intent.class, UserHandle.class);
-            startAsUser.invoke(activity, launchIntent, targetUser);
+            startAsUser.invoke(context, launchIntent, targetUser);
             return true;
         } catch (Throwable t) {
-            Toast.makeText(activity, "This app has no counterpart app in other user", Toast.LENGTH_SHORT).show();
+            showToast(context, "This app has no counterpart app in other user");
             log(Log.ERROR, TAG, "Failed to start " + targetPkg + " in user " + targetUserId, t);
             return true;
         }
+    }
+
+    private void showToast(Context context, String message) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        );
     }
 
     private int getSecureFolderUserId(Context context) {
