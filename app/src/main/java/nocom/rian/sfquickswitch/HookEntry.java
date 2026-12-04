@@ -22,7 +22,6 @@ public class HookEntry extends XposedModule {
     private static final String SECURE_FOLDER_PKG = "com.samsung.knox.securefolder";
     private static final String SETTINGS_PKG = "com.android.settings";
     private static final String QUICKSWITCH_ACTIVITY = "com.samsung.knox.securefolder.quickswitch.QuickSwitchActivity";
-    private static final String TOP_APP_SETTING = "sf_quick_switch_top";
 
     @Override
     public void onSystemServerStarting(XposedModuleInterface.SystemServerStartingParam param) {
@@ -60,37 +59,6 @@ public class HookEntry extends XposedModule {
     }
 
     private void hookSystemServer(ClassLoader cl) {
-        try {
-            Class<?> atmsClass = cl.loadClass("com.android.server.wm.ActivityTaskManagerService");
-            for (Method m : atmsClass.getDeclaredMethods()) {
-                if (!"startActivityAsUser".equals(m.getName())) continue;
-                Class<?>[] params = m.getParameterTypes();
-                int intentIdx = -1;
-                for (int i = 0; i < params.length; i++) {
-                    if (Intent.class.equals(params[i])) {
-                        intentIdx = i;
-                        break;
-                    }
-                }
-                if (intentIdx < 0) continue;
-                final int idx = intentIdx;
-                hook(m).intercept(chain -> {
-                    try {
-                        Intent intent = (Intent) chain.getArgs().get(idx);
-                        if (intent != null && intent.getComponent() != null
-                            && QUICKSWITCH_ACTIVITY.equals(intent.getComponent().getClassName())) {
-                            recordTopTask(chain.getThisObject());
-                        }
-                    } catch (Throwable t) {
-                        log(Log.ERROR, TAG, "SystemServer intercept error", t);
-                    }
-                    return chain.proceed();
-                });
-            }
-        } catch (Throwable t) {
-            log(Log.ERROR, TAG, "Failed to hook ActivityTaskManagerService", t);
-        }
-
         try {
             Class<?> skCls = cl.loadClass("com.android.server.policy.SideKeyDoublePress");
             for (Method m : skCls.getDeclaredMethods()) {
@@ -136,35 +104,6 @@ public class HookEntry extends XposedModule {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private void recordTopTask(Object atms) throws Throwable {
-        Field ctxField = atms.getClass().getDeclaredField("mContext");
-        ctxField.setAccessible(true);
-        Context ctx = (Context) ctxField.get(atms);
-
-        List<ActivityManager.RunningTaskInfo> tasks;
-        try {
-            tasks = (List<ActivityManager.RunningTaskInfo>) atms.getClass()
-                .getMethod("getTasks", int.class, boolean.class, boolean.class, int.class)
-                .invoke(atms, 10, false, false, 0);
-        } catch (NoSuchMethodException e) {
-            tasks = (List<ActivityManager.RunningTaskInfo>) atms.getClass()
-                .getMethod("getTasks", int.class)
-                .invoke(atms, 10);
-        }
-        if (tasks == null) return;
-
-        for (ActivityManager.RunningTaskInfo task : tasks) {
-            if (task.topActivity == null) continue;
-            String pkg = task.topActivity.getPackageName();
-            if (SECURE_FOLDER_PKG.equals(pkg)) continue;
-            int userId = getTaskUserId(task);
-            Settings.Global.putString(ctx.getContentResolver(), TOP_APP_SETTING, pkg + ":" + userId);
-            log(Log.INFO, TAG, "Recorded top task: " + pkg + ":" + userId);
-            break;
-        }
-    }
-
     private void hookSecureFolder(ClassLoader cl) {
         try {
             Class<?> prefCls = cl.loadClass(
@@ -196,14 +135,28 @@ public class HookEntry extends XposedModule {
     }
 
     private boolean tryQuickSwitch(Context context) throws Throwable {
-        String top = Settings.Global.getString(context.getContentResolver(), TOP_APP_SETTING);
-        if (top == null || !top.contains(":")) {
+        String targetPkg = null;
+        int currentUserId = 0;
+
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                @SuppressWarnings("deprecation")
+                List<ActivityManager.RunningTaskInfo> tasks = am.getRunningTasks(1);
+                if (tasks != null && !tasks.isEmpty()) {
+                    ActivityManager.RunningTaskInfo topTask = tasks.get(0);
+                    if (topTask.topActivity != null) {
+                        targetPkg = topTask.topActivity.getPackageName();
+                        currentUserId = getTaskUserId(topTask);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        if (targetPkg == null) {
             return false;
         }
 
-        String[] parts = top.split(":");
-        String targetPkg = parts[0];
-        int currentUserId = Integer.parseInt(parts[1]);
         int sfUserId = getSecureFolderUserId(context);
         int targetUserId = (currentUserId == sfUserId) ? 0 : sfUserId;
 
